@@ -26,14 +26,15 @@ By default viahost opens links in the managed browser, [Camoufox](https://github
 a Firefox build that can present another computer's characteristics from inside the browser engine,
 where page scripts can't see the change. viahost pins one Camoufox release (`camoufox::RELEASE`).
 Camoufox publishes one 1.3 GB archive per platform, nearly all of it copies of Windows, macOS and
-Linux system fonts so an identity can claim any OS; viahost always claims this machine's, so `viahost
-setup` (or the embedding program's setup, through `viahost::camoufox::download`) fetches only the
-files it uses: it reads the archive's table of contents from the release on GitHub and downloads
-just those files with HTTP range requests. On macOS that is the browser without any bundled fonts,
-since a macOS identity draws with the Mac's own (about 160 MB, 370 MB unpacked); on Linux, the
-browser and the font groups a Linux identity reads, those whose folder name contains `L` (about
-540 MB, 1.3 GB unpacked). The files go into the data folder (`~/Library/Application Support/viahost`
-on macOS, `$XDG_DATA_HOME/viahost` on Linux, `--dir`, or the folder the embedding program passes).
+Linux system fonts so an identity can claim any OS. viahost always claims this machine's OS, so
+`viahost setup` (or the embedding program's setup, through `viahost::camoufox::download`) fetches
+only the files it uses. It reads the archive's table of contents from the release on GitHub and
+downloads just those files with HTTP range requests. On macOS that is the browser without any
+bundled fonts, since a macOS identity draws with the Mac's own (about 160 MB, 370 MB unpacked); on
+Linux, the browser and the font groups a Linux identity reads, those whose folder name contains `L`
+(about 540 MB, 1.3 GB unpacked). The files go into the data folder
+(`~/Library/Application Support/viahost` on macOS, `$XDG_DATA_HOME/viahost` on Linux, `--dir`, or
+the folder the embedding program passes).
 
 viahost carries one SHA-256 per platform over exactly those files (each file's name, mode, size and
 contents, in archive order) and installs nothing unless the fetched files match. `cargo run
@@ -69,7 +70,7 @@ Everything else is drawn to fit together:
   speech-dispatcher voices, and PulseAudio-style devices.
 - Either way a window size within that screen and this machine's, and a light or dark colour scheme.
 
-The screen resolution this machine actually has is never drawn. The place comes from the remote
+The identity never uses this machine's own screen resolution. The place comes from the remote
 machine: when the browser starts, viahost asks `ipinfo.io` through the proxy where the remote
 machine's connection comes out, and the identity takes that time zone, coordinates near it for the
 geolocation API, that IP for WebRTC, and a language spoken there, drawn from Unicode CLDR's
@@ -87,12 +88,13 @@ recognized by the `omni.ja` in its app, a Chromium by a `* Framework.framework` 
 or an `icudtl.dat` beside its Linux program; any other browser, Safari included, opens nothing and
 the error says why. The browser gets a profile of its own for each remote machine and each browser,
 `<data folder>/browser-<app>-<host>`, where `<app>` is the first 8 hex digits of the SHA-256 of the
-browser's app path, and only what sends its traffic through the proxy: for a Chromium,
-`--proxy-server=socks5://127.0.0.1:<port>`, `--proxy-bypass-list=<-loopback>` so `localhost` goes
-through it too, the first-run screens skipped, and `webrtc.ip_handling_policy` set to
-`disable_non_proxied_udp` in the profile's `Default/Preferences` so WebRTC sends no UDP around the
-proxy; for a Firefox, a `user.js` with only the proxy settings (the proxy for everything including
-`localhost`, remote DNS, no direct failover, WebRTC limited to the proxy with no host addresses).
+browser's app path. The profile holds only what sends the browser's traffic through the proxy. For a
+Chromium, that is `--proxy-server=socks5://127.0.0.1:<port>`, `--proxy-bypass-list=<-loopback>` so
+`localhost` goes through it too, the first-run screens skipped, and `webrtc.ip_handling_policy` set
+to `disable_non_proxied_udp` in the profile's `Default/Preferences` so WebRTC sends no UDP around
+the proxy. For a Firefox, it is a `user.js` with only the proxy settings (the proxy for everything
+including `localhost`, remote DNS, no direct failover, WebRTC limited to the proxy with no host
+addresses).
 Nothing else is changed, so the window has the fingerprint, prefetching and time zone of that
 browser on this machine. A policy that sets the browser's proxy wins over these settings; such a
 browser never comes through to ask for the link, so it isn't opened.
