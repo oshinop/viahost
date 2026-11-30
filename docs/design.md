@@ -14,7 +14,8 @@ remote side listens on a free port of the remote machine's `127.0.0.1` and sends
 (from `TZ`, `/etc/localtime` or `/etc/timezone`, else UTC). This machine opens
 `http://127.0.0.1:<port>/<token>` in the browser. Only a browser whose traffic, loopback included,
 goes through the remote machine reaches that address, and the remote side answers it with a
-redirect to the link. If no browser asks within 30 seconds the remote side fails, so a browser that
+redirect to the link. Without a URL, `remote-open` answers with a start page naming the remote
+machine instead. If no browser asks within 30 seconds the remote side fails, so a browser that
 ignores the proxy, whether by its version, a policy or another instance taking the window, never
 gets the link.
 
@@ -111,8 +112,8 @@ process in `viahost-proxy-pid` is still the ssh forwarding that port to that mac
 connection uses no shared control connection (`ControlPath=none`) and never prompts. The remote
 machine's sshd has to allow TCP forwarding (`AllowTcpForwarding`, on by default); where it doesn't,
 ssh fails and nothing opens. Every process that opens a link records itself in the profile
-(`viahost-sessions/<pid>`) under a lock, held while the proxy starts and the browser launches; the
-proxy stops when the last of them ends.
+(`viahost-sessions/<pid>`) under a lock, held while the proxy starts and the browser launches. When
+the last of them ends, viahost quits that profile's browser and stops the proxy.
 
 ## The managed browser's settings
 

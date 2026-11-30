@@ -13,6 +13,8 @@ use sha2::{Digest, Sha256};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
+use crate::launch::{self, Family};
+
 const PROXY_START: Duration = Duration::from_secs(15);
 const PROXY_CHECK: Duration = Duration::from_secs(1);
 const PORT_TRIES: usize = 16;
@@ -84,11 +86,25 @@ pub fn release() {
             }
         }
         if !others {
+            quit_browser(&profile);
             let pid = proxy_pid(&profile, &host);
             let _ = std::fs::remove_file(profile.join(PROXY_PID));
             if let Some(pid) = pid {
                 let _ = killpg(Pid::from_raw(pid), Signal::SIGTERM);
             }
+        }
+    }
+}
+
+fn quit_browser(profile: &Path) {
+    let markers = [launch::marker(Family::Firefox, profile), launch::marker(Family::Chromium, profile)];
+    let Ok(out) = std::process::Command::new("ps").args(["-ax", "-ww", "-o", "pid=,command="]).output() else { return };
+    for line in String::from_utf8_lossy(&out.stdout).lines() {
+        let Some((pid, command)) = line.trim_start().split_once(' ') else { continue };
+        if markers.iter().any(|marker| command.contains(marker.as_str()))
+            && let Ok(pid) = pid.parse::<i32>()
+        {
+            let _ = kill(Pid::from_raw(pid), Signal::SIGTERM);
         }
     }
 }

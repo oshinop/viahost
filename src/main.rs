@@ -36,7 +36,7 @@ On this machine:
                 [--installed-browser]            open them in a separate profile of your default browser
 
 On the remote machine:
-  viahost remote-open [--socket PATH] URL        hand URL to this machine's viahost serve
+  viahost remote-open [--socket PATH] [URL]      hand URL to this machine's viahost serve, or open a start page
   (or install it as xdg-open or viahost-open, with VIAHOST_SOCKET set, and point BROWSER at it)
 
 Options: --dir DIR keeps the managed browser and the profiles in DIR.";
@@ -148,7 +148,11 @@ async fn run(argv: Vec<String>) -> Result<i32, String> {
         "serve" => serve(args).await,
         "remote-open" => {
             let socket = args.socket.or_else(|| std::env::var_os(SOCKET_ENV).map(PathBuf::from)).ok_or(format!("remote-open needs --socket or {SOCKET_ENV}"))?;
-            let [url] = args.rest.as_slice() else { return Err("remote-open takes one URL".into()) };
+            let url = match args.rest.as_slice() {
+                [] => None,
+                [url] => Some(url.as_str()),
+                _ => return Err("remote-open takes at most one URL".into()),
+            };
             Ok(viahost::gate::open(&socket, url, "viahost").await)
         }
         "" | "help" | "--help" | "-h" => {

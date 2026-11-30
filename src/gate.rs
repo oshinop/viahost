@@ -10,7 +10,7 @@ const WAIT: Duration = Duration::from_secs(30);
 const REQUEST_READ: Duration = Duration::from_secs(10);
 const HEAD_LIMIT: usize = 16 * 1024;
 
-pub async fn open(socket: &Path, url: &str, app: &str) -> i32 {
+pub async fn open(socket: &Path, url: Option<&str>, app: &str) -> i32 {
     match hand(socket, url).await {
         Ok(()) => 0,
         Err(e) => {
@@ -20,8 +20,14 @@ pub async fn open(socket: &Path, url: &str, app: &str) -> i32 {
     }
 }
 
-async fn hand(socket: &Path, url: &str) -> Result<(), String> {
-    let url = check_url(url)?;
+async fn hand(socket: &Path, url: Option<&str>) -> Result<(), String> {
+    let page = match url {
+        Some(url) => {
+            let url = check_url(url)?;
+            format!("HTTP/1.1 302 Found\r\nLocation: {url}\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+        }
+        None => start_page(),
+    };
     let listener = TcpListener::bind(("127.0.0.1", 0)).await.map_err(|e| format!("could not get ready to hand the link over: {e}"))?;
     let port = listener.local_addr().map_err(|e| format!("could not get ready to hand the link over: {e}"))?.port();
     let token = hex(&random::<TOKEN_BYTES>().map_err(|e| format!("could not get ready to hand the link over: {e}"))?);
@@ -35,11 +41,18 @@ async fn hand(socket: &Path, url: &str) -> Result<(), String> {
         OK if asked => {}
         other => return Err(other.strip_prefix(ERROR).unwrap_or("the local machine did not answer").to_owned()),
     }
-    match tokio::time::timeout(WAIT, hand_over(listener, &token, url.as_str())).await {
+    match tokio::time::timeout(WAIT, hand_over(listener, &token, &page)).await {
         Ok(Ok(())) => Ok(()),
         Ok(Err(e)) => Err(format!("could not hand the link over: {e}")),
         Err(_) => Err(format!("the browser on the local machine did not come through this machine within {}s, so it was not given the link", WAIT.as_secs())),
     }
+}
+
+fn start_page() -> String {
+    let host = nix::unistd::gethostname().ok().and_then(|h| h.into_string().ok()).unwrap_or_else(|| "the remote machine".into());
+    let host = host.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+    let body = format!("<!doctype html><meta charset=\"utf-8\"><title>{host}</title><p>This window goes online through {host}.</p>");
+    format!("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len())
 }
 
 fn time_zone() -> String {
@@ -49,18 +62,17 @@ fn time_zone() -> String {
     [set, linked, written].into_iter().flatten().find(|tz| valid_time_zone(tz)).unwrap_or_else(|| "UTC".into())
 }
 
-async fn hand_over(listener: TcpListener, token: &str, url: &str) -> std::io::Result<()> {
+async fn hand_over(listener: TcpListener, token: &str, page: &str) -> std::io::Result<()> {
     let expected = format!("GET /{token} ");
-    let redirect = format!("HTTP/1.1 302 Found\r\nLocation: {url}\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
     let (done, mut finished) = tokio::sync::mpsc::channel::<()>(1);
     loop {
         tokio::select! {
             _ = finished.recv() => return Ok(()),
             accepted = listener.accept() => {
                 let (conn, _) = accepted?;
-                let (expected, redirect, done) = (expected.clone(), redirect.clone(), done.clone());
+                let (expected, page, done) = (expected.clone(), page.to_owned(), done.clone());
                 tokio::spawn(async move {
-                    if answer(conn, &expected, &redirect).await {
+                    if answer(conn, &expected, &page).await {
                         let _ = done.send(()).await;
                     }
                 });

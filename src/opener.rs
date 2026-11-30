@@ -59,13 +59,31 @@ impl Opener {
             }
             Window::Installed => {
                 let app = installed::default().map_err(|e| format!("{e}; {}", self.store.managed_hint))?;
-                let id: String = Sha256::digest(app.path.as_os_str().as_encoded_bytes()).iter().take(4).map(|b| format!("{b:02x}")).collect();
-                Browser { name: app.name, profile: format!("browser-{id}"), command: app.command, family: app.family, managed: None }
+                Browser { name: app.name, profile: installed_profile(&app.path), command: app.command, family: app.family, managed: None }
             }
         };
         self.launch(&browser, &request).await
     }
 
+    pub fn window_open(&self) -> Result<bool, String> {
+        let (family, name) = match self.window {
+            Window::Managed => (Family::Firefox, "managed".to_owned()),
+            Window::Installed => {
+                let app = installed::default()?;
+                (app.family, installed_profile(&app.path))
+            }
+        };
+        let profile = profile::dir(&self.store.ensure_dir()?, &name, &self.remote.host)?;
+        profile::running(&launch::marker(family, &profile))
+    }
+}
+
+fn installed_profile(app: &std::path::Path) -> String {
+    let id: String = Sha256::digest(app.as_os_str().as_encoded_bytes()).iter().take(4).map(|b| format!("{b:02x}")).collect();
+    format!("browser-{id}")
+}
+
+impl Opener {
     async fn launch(&self, browser: &Browser, request: &Request) -> Result<(), String> {
         let host = &self.remote.host;
         let root = self.store.ensure_dir()?;
