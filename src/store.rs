@@ -5,7 +5,8 @@ use std::path::PathBuf;
 pub struct Store {
     pub app: String,
     pub dir: PathBuf,
-    pub change_command: String,
+    pub setup_command: String,
+    pub managed_hint: String,
 }
 
 impl Store {

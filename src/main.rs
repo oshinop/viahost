@@ -29,10 +29,11 @@ fn show(step: Step, shown: &mut Option<String>) {
 const USAGE: &str = "viahost: open a remote machine's links in a local browser window that goes online through that machine.
 
 On this machine:
-  viahost setup                                  download the managed browser (Camoufox, 160-540 MB)
-  viahost serve --host HOST --socket PATH        open the links HOST sends over the socket
-                [--ssh 'ssh -F config']          (forward PATH to HOST with RemoteForward)
-                [--installed-browser]            in a new profile of your default browser instead
+  viahost setup                                  download the managed browser (Camoufox, about {size})
+  viahost serve --host HOST --socket PATH        open the links HOST sends over PATH, which you
+                                                 forward to HOST (ssh -R)
+                [--ssh 'ssh -F config']          the ssh command that reaches HOST (default: ssh)
+                [--installed-browser]            open them in a separate profile of your default browser
 
 On the remote machine:
   viahost remote-open [--socket PATH] URL        hand URL to this machine's viahost serve
@@ -43,8 +44,15 @@ Options: --dir DIR keeps the managed browser and the profiles in DIR.";
 const SOCKET_ENV: &str = "VIAHOST_SOCKET";
 const REQUEST_LIMIT: u64 = 64 * 1024;
 
+const DOWNLOAD_SIZE: &str = if cfg!(target_os = "macos") { "160 MB" } else { "540 MB" };
+
 fn store(dir: Option<PathBuf>) -> Store {
-    Store { app: "viahost".into(), dir: dir.unwrap_or_else(viahost::default_dir), change_command: "viahost setup".into() }
+    Store {
+        app: "viahost".into(),
+        dir: dir.unwrap_or_else(viahost::default_dir),
+        setup_command: "viahost setup".into(),
+        managed_hint: "serve without --installed-browser to use the managed browser".into(),
+    }
 }
 
 struct Args {
@@ -80,7 +88,7 @@ async fn serve(args: Args) -> Result<i32, String> {
     let store = store(args.dir);
     let window = if args.installed_browser { Window::Installed } else { Window::Managed };
     if window == Window::Managed && viahost::camoufox::find(&store.dir).is_none() {
-        return Err("viahost's managed browser isn't downloaded; run `viahost setup` first, or serve with --installed-browser".into());
+        return Err("viahost's managed browser isn't downloaded or is out of date; run `viahost setup`, or serve with --installed-browser".into());
     }
     let _ = std::fs::remove_file(&socket);
     let listener = UnixListener::bind(&socket).map_err(|e| format!("could not listen on {}: {e}", socket.display()))?;
@@ -134,7 +142,7 @@ async fn run(argv: Vec<String>) -> Result<i32, String> {
             let found = viahost::camoufox::download(&store.dir, &mut |step| show(step, &mut shown)).await;
             eprint!("\r\x1b[K");
             let found = found?;
-            println!("Links open in the managed browser, Camoufox {}.", found.version().unwrap_or_default());
+            println!("The managed browser (Camoufox {}) is ready.", found.version().unwrap_or_default());
             Ok(0)
         }
         "serve" => serve(args).await,
@@ -144,7 +152,7 @@ async fn run(argv: Vec<String>) -> Result<i32, String> {
             Ok(viahost::gate::open(&socket, url, "viahost").await)
         }
         "" | "help" | "--help" | "-h" => {
-            println!("{USAGE}");
+            println!("{}", USAGE.replace("{size}", DOWNLOAD_SIZE));
             Ok(0)
         }
         other => Err(format!("unknown command {other}; see viahost help")),

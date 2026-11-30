@@ -28,7 +28,7 @@ pub struct Launch {
 }
 
 fn linux_fonts_conf(app: &Path) -> Result<String, String> {
-    let fail = |e: String| format!("the managed browser's fonts are incomplete ({e}); download it again with setup; nothing was opened");
+    let fail = |e: String| format!("the managed browser's fonts are incomplete ({e})");
     let fonts = app.join("fonts");
     let groups: serde_json::Value = serde_json::from_slice(&std::fs::read(fonts.join("groups.json")).map_err(|e| fail(e.to_string()))?).map_err(|e| fail(e.to_string()))?;
     let dirs: String = groups["readBy"]["lin"].as_array().into_iter().flatten().filter_map(|g| g.as_str()).map(|g| fonts.join(g)).filter(|d| d.is_dir()).map(|d| format!("<dir>{}</dir>\n\t", d.display())).collect();
@@ -44,7 +44,7 @@ fn linux_fonts_conf(app: &Path) -> Result<String, String> {
 }
 
 fn chromium_preferences(profile: &Path) -> Result<(), String> {
-    let fail = |e: String| format!("could not write the browser's WebRTC setting to {}: {e}; nothing was opened", profile.display());
+    let fail = |e: String| format!("could not write the browser's WebRTC setting to {}: {e}", profile.display());
     let dir = profile.join("Default");
     std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&dir).map_err(|e| fail(e.to_string()))?;
     let file = dir.join("Preferences");
@@ -156,7 +156,7 @@ impl Launch {
     }
 
     pub fn prepare(&self, profile: &Path) -> Result<(), String> {
-        let fail = |e: std::io::Error| format!("could not write the browser's settings: {e}; nothing was opened");
+        let fail = |e: std::io::Error| format!("could not write the browser's settings: {e}");
         if self.contained {
             for dir in ["Library/Application Support", "Library/Caches", "Documents", "Downloads"] {
                 std::fs::DirBuilder::new().recursive(true).mode(0o700).create(profile.join(CONTAINED_HOME).join(dir)).map_err(fail)?;

@@ -107,7 +107,7 @@ async fn fetch(root: &Path, progress: &mut dyn FnMut(Step)) -> Result<Camoufox, 
             let _ = std::fs::remove_dir_all(app(root));
             std::fs::rename(&from, app(root)).map_err(|e| format!("could not move the managed browser into {}: {e}", app(root).display()))
         }
-        Ok(_) => Err(format!("the files fetched from Camoufox {RELEASE} ({}) don't match the checksum viahost carries for them", build.asset)),
+        Ok(_) => Err(format!("the files downloaded from Camoufox {RELEASE} ({}) don't match their expected checksum", build.asset)),
         Err(e) => Err(e),
     };
     let _ = std::fs::remove_dir_all(&partial);
@@ -214,7 +214,7 @@ async fn entries(source: &Source) -> Result<(Vec<Entry>, u64), String> {
     let end = (0..tail.len().saturating_sub(21)).rev().find(|&i| u32_at(&tail, i) == 0x0605_4b50).ok_or_else(|| bad("no end record"))?;
     let (count, size, offset) = (u16_at(&tail, end + 10), u32_at(&tail, end + 12), u32_at(&tail, end + 16));
     if count == u16::MAX || size == u32::MAX || offset == u32::MAX {
-        return Err("the archive uses ZIP64, which viahost doesn't read".into());
+        return Err("the archive uses ZIP64, which isn't supported".into());
     }
     let dir = source.read(u64::from(offset), u64::from(size)).await?;
     let mut out = Vec::with_capacity(usize::from(count));
@@ -285,7 +285,7 @@ async fn unpack(source: &Source, build: &Build, into: Option<&Path>, progress: &
                     flate2::read::DeflateDecoder::new(packed.as_slice()).read_to_end(&mut out).map_err(|e| format!("{} doesn't decompress: {e}", entry.name))?;
                     out
                 }
-                other => return Err(format!("{} uses compression method {other}, which viahost doesn't read", entry.name)),
+                other => return Err(format!("{} uses compression method {other}, which isn't supported", entry.name)),
             };
             if contents.len() as u64 != entry.size {
                 return Err(format!("{} has the wrong size", entry.name));

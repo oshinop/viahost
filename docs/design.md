@@ -42,76 +42,75 @@ against the digest GitHub publishes for that release asset, and hashes the selec
 same code setup uses. Camoufox carries no maintainer signature and its macOS app is signed ad hoc,
 so these digests are the only check. Camoufox doesn't update itself: a new viahost pins a newer
 release, and opening a link with an older one fails with an error naming the setup command, as it
-does when none is downloaded. Opening a link never downloads or asks anything.
+does when none is downloaded.
 
 ## The identity
 
-Each remote host's managed browser presents one made-up computer, kept in its profile
-(`viahost-persona.json`), so everything the window does through that host looks like one ordinary
-person's browser, and windows for different hosts look like different people. viahost draws it
-the first time a link opens there, from a random seed, using the real-traffic data that Camoufox's
-launcher ([camoucore](https://github.com/CamouBrowser/camoucore), MIT) publishes, bundled in
-`data/camoucore.json`.
+Each remote machine's managed browser presents one made-up computer, kept in its profile
+(`viahost-persona.json`), so everything the window does through that machine looks like one
+ordinary person's browser, and windows for different remote machines look like different people.
+viahost draws it the first time a link opens there, from a random seed, using the real-traffic data
+that Camoufox's launcher ([camoucore](https://github.com/CamouBrowser/camoucore), MIT) publishes,
+bundled in `data/camoucore.json`.
 
 The claimed operating system is always this machine's, because pages are still drawn by this
 machine's graphics stack and fonts: a macOS identity on a Mac, a Linux identity on Linux. The GPU,
-canvas and audio output are this machine's real ones, which every machine of the same kind shares;
-claiming others would mean returning random canvas data, which stock Firefox never does. Everything
-else is drawn to fit together:
+canvas and audio output are this machine's real ones, which every machine of the same kind shares.
+Everything else is drawn to fit together:
 
 - On a Mac, a machine (MacBook Pro, MacBook Air, iMac, Mac mini or Mac Studio, weighted as
   measured), its panel's scaled resolutions or, for a Mac mini or Mac Studio, an external display
   from recorded fingerprints, the 76 px Firefox reserves for the menu bar and Dock, a core count that
-  model ships with, the fonts every Mac has (an added font this Mac lacks would visibly fall back),
-  macOS's stock 184 voices with occasional downloads, and the model's microphone, speakers and
-  camera, plus headsets, displays and webcams at their measured rates.
+  model ships with, the fonts every Mac has, macOS's stock 184 voices with occasional downloads, and
+  the model's microphone, speakers and camera, plus headsets, displays and webcams at their measured
+  rates.
 - On Linux, an Ubuntu release, a screen and core count from recorded Linux fingerprints, that
   release's fonts plus software bundles at their measured rates (Camoufox ships the font files), its
   speech-dispatcher voices, and PulseAudio-style devices.
 - Either way a window size within that screen and this machine's, and a light or dark colour scheme.
 
 The screen resolution this machine actually has is never drawn. The place comes from the remote
-host: when the browser starts, viahost asks `ipinfo.io` through the proxy where the remote host's
-connection comes out, and the identity takes that time zone, coordinates near it for the
+machine: when the browser starts, viahost asks `ipinfo.io` through the proxy where the remote
+machine's connection comes out, and the identity takes that time zone, coordinates near it for the
 geolocation API, that IP for WebRTC, and a language spoken there, drawn from Unicode CLDR's
 population figures (`data/territory-languages.json`) with the official languages weighted first.
-If the exit moves to another country the place is drawn again; the computer stays. If the lookup
-fails, the last place is kept, or, the first time, the remote host's own time zone with `en-US`.
-The user agent follows the Camoufox version.
+If the exit's address, country or time zone changes, the place is drawn again; the computer stays.
+If the lookup fails, the last place is kept, or, the first time, the remote machine's own time zone
+with `en-US`. The user agent follows the Camoufox version.
 
 ## The installed browser
 
-With `--installed-browser` (`Window::Installed` in the library), links open in the installed
-browser instead, the default browser on this machine: the `https` handler macOS's `NSWorkspace` names, or the desktop entry
+With `--installed-browser` (`Window::Installed` in the library), links open in this machine's
+default browser: the `https` handler macOS's `NSWorkspace` names, or the desktop entry
 `xdg-settings get default-web-browser` names on Linux, run with its `Exec` command. A Firefox is
 recognized by the `omni.ja` in its app, a Chromium by a `* Framework.framework` in its macOS bundle
 or an `icudtl.dat` beside its Linux program; any other browser, Safari included, opens nothing and
-the error says why. The browser gets a profile of its own for each remote host and each browser,
+the error says why. The browser gets a profile of its own for each remote machine and each browser,
 `<data folder>/browser-<app>-<host>`, where `<app>` is the first 8 hex digits of the SHA-256 of the
 browser's app path, and only what sends its traffic through the proxy: for a Chromium,
 `--proxy-server=socks5://127.0.0.1:<port>`, `--proxy-bypass-list=<-loopback>` so `localhost` goes
 through it too, the first-run screens skipped, and `webrtc.ip_handling_policy` set to
 `disable_non_proxied_udp` in the profile's `Default/Preferences` so WebRTC sends no UDP around the
-proxy; for a Firefox, a `user.js` with only the proxy
-settings (the proxy for everything including `localhost`, remote DNS, no direct failover, WebRTC
-limited to the proxy with no host addresses). Nothing else is changed, so the window has the
-fingerprint, prefetching and time zone of that browser on this machine. A policy that sets the browser's proxy wins over these settings; such a
+proxy; for a Firefox, a `user.js` with only the proxy settings (the proxy for everything including
+`localhost`, remote DNS, no direct failover, WebRTC limited to the proxy with no host addresses).
+Nothing else is changed, so the window has the fingerprint, prefetching and time zone of that
+browser on this machine. A policy that sets the browser's proxy wins over these settings; such a
 browser never comes through to ask for the link, so it isn't opened.
 
 ## The proxy
 
-Each remote host has a profile in `<data folder>/managed-<host>` for the managed browser, or
+Each remote machine has a profile in `<data folder>/managed-<host>` for the managed browser, or
 `<data folder>/browser-<app>-<host>` for the installed browser, where `<host>` is the first 12 hex
-digits of the host's SHA-256. The browser goes online through `ssh -N -D` to
-that host: a SOCKS5 proxy on a loopback port kept in the profile (`viahost-proxy-port`), since a
+digits of the SHA-256 of the remote machine's name. The browser goes online through `ssh -N -D` to
+that machine: a SOCKS5 proxy on a loopback port kept in the profile (`viahost-proxy-port`), since a
 running browser keeps the proxy it started with. While the browser isn't running, each start takes
-a new port that no other host's profile holds. A running proxy is reused only while the process in
-`viahost-proxy-pid` is still the ssh forwarding that port to that host. The ssh connection is its
-own rather than a shared one, and never prompts. The remote machine's sshd has to allow TCP
-forwarding (`AllowTcpForwarding`, on by default); where it doesn't, ssh fails and nothing opens.
-Every process that opens a link records itself in
-the profile (`viahost-sessions/<pid>`) under a lock, held while the proxy starts and the browser
-launches; the proxy stops when the last of them ends.
+a new port that no other remote machine's profile holds. A running proxy is reused only while the
+process in `viahost-proxy-pid` is still the ssh forwarding that port to that machine. The ssh
+connection uses no shared control connection (`ControlPath=none`) and never prompts. The remote
+machine's sshd has to allow TCP forwarding (`AllowTcpForwarding`, on by default); where it doesn't,
+ssh fails and nothing opens. Every process that opens a link records itself in the profile
+(`viahost-sessions/<pid>`) under a lock, held while the proxy starts and the browser launches; the
+proxy stops when the last of them ends.
 
 ## The managed browser's settings
 
@@ -131,10 +130,10 @@ The settings the browser was started with are kept in its profile (`viahost-laun
 already running with other settings, such as another version's, the link isn't opened and the
 error asks to quit that window first.
 
-## What a site can still tell
+## What a site and the remote machine can tell
 
 The browser runs on this machine, so two things show that its traffic is relayed: the connection to
 the site starts at the remote machine's network stack, which may be another OS than the browser
 claims, and a round trip a page measures from script includes the hop from the remote machine to
-this one, which the network round trip doesn't. WebRTC's UDP and HTTP/3 can't pass through an ssh
-SOCKS proxy and are blocked. The remote machine sees every site name and port the window visits.
+this one, which the network round trip doesn't. The remote machine sees every site name and port
+the window visits.

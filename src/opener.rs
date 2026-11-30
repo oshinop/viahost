@@ -53,12 +53,12 @@ impl Opener {
         let request = Request::parse(args)?;
         let browser = match self.window {
             Window::Managed => {
-                let found = camoufox::find(&self.store.dir).ok_or_else(|| format!("{}'s managed browser isn't downloaded or is out of date; download it with `{}`; nothing was opened", self.store.app, self.store.change_command))?;
-                let engine = found.engine().ok_or("the managed browser doesn't report its version; download it again with setup; nothing was opened")?;
+                let found = camoufox::find(&self.store.dir).ok_or_else(|| format!("{}'s managed browser isn't downloaded or is out of date; download it with `{}`", self.store.app, self.store.setup_command))?;
+                let engine = found.engine().ok_or_else(|| format!("the managed browser doesn't report its version; download it again with `{}`", self.store.setup_command))?;
                 Browser { name: "managed browser".into(), profile: "managed".into(), command: vec![found.program.display().to_string()], family: Family::Firefox, managed: Some((found.app, engine)) }
             }
             Window::Installed => {
-                let app = installed::default().map_err(|e| format!("{e}; `{}` can switch to {}'s managed browser; nothing was opened", self.store.change_command, self.store.app))?;
+                let app = installed::default().map_err(|e| format!("{e}; {}", self.store.managed_hint))?;
                 let id: String = Sha256::digest(app.path.as_os_str().as_encoded_bytes()).iter().take(4).map(|b| format!("{b:02x}")).collect();
                 Browser { name: app.name, profile: format!("browser-{id}"), command: app.command, family: app.family, managed: None }
             }
@@ -75,20 +75,18 @@ impl Opener {
         let running = profile::running(&launch::marker(browser.family, &profile))?;
         let port = profile::proxy(&profile, &self.remote.ssh, host, running).await?;
         let launch = match (self.window, &browser.managed) {
-            (Window::Managed, Some((app, engine))) => Launch::managed(app, &profile, port, &self.persona(&profile, port, running, engine, &request.time_zone).await?, &home())?,
+            (Window::Managed, Some((app, engine))) => Launch::managed(app, &profile, port, &self.persona(&profile, port, running, engine, &request.time_zone).await?, &home())
+                .map_err(|e| format!("{e}; download it again with `{}`", self.store.setup_command))?,
             _ => Launch::installed(browser.family, &profile, port),
         };
         let stamp = launch.stamp();
         if running {
             if std::fs::read_to_string(profile.join(profile::LAUNCH)).ok().as_deref() != Some(stamp.as_str()) {
-                return Err(format!(
-                    "the {} window opened for {host} still runs with other settings, from another version of {} or an earlier time zone of {host}: quit it, then open the link again; nothing was opened",
-                    browser.name, self.store.app
-                ));
+                return Err(format!("the {} window open for {host} was started with other settings: quit it, then open the link again", browser.name));
             }
         } else {
             launch.prepare(&profile)?;
-            std::fs::write(profile.join(profile::LAUNCH), &stamp).map_err(|e| format!("could not save the browser's settings: {e}; nothing was opened"))?;
+            std::fs::write(profile.join(profile::LAUNCH), &stamp).map_err(|e| format!("could not save the browser's settings: {e}"))?;
         }
         let mut child = std::process::Command::new(&browser.command[0])
             .args(&browser.command[1..])

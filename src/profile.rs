@@ -47,7 +47,7 @@ pub async fn lock(dir: &Path, wait: Duration) -> Result<Flock<File>, String> {
                 file = back;
                 tokio::time::sleep(Duration::from_millis(100)).await;
             }
-            Err((_, Errno::EWOULDBLOCK)) => return Err(format!("another session held {} for over {}s; nothing was opened", dir.display(), wait.as_secs())),
+            Err((_, Errno::EWOULDBLOCK)) => return Err(format!("another session held {} for over {}s", dir.display(), wait.as_secs())),
             Err((_, e)) => return Err(fail(e.into())),
         }
     }
@@ -94,7 +94,7 @@ pub fn release() {
 }
 
 pub fn running(marker: &str) -> Result<bool, String> {
-    let out = std::process::Command::new("ps").args(["-ax", "-ww", "-o", "command="]).output().map_err(|e| format!("could not list this machine's processes: {e}; nothing was opened"))?;
+    let out = std::process::Command::new("ps").args(["-ax", "-ww", "-o", "command="]).output().map_err(|e| format!("could not list this machine's processes: {e}"))?;
     Ok(String::from_utf8_lossy(&out.stdout).lines().any(|line| line.contains(marker)))
 }
 
